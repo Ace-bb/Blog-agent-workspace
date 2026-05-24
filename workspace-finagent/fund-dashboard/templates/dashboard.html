@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 基金看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #161b22 0%, #1a2332 100%); border-bottom: 1px solid #30363d; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header h1 span { color: #58a6ff; }
+        .header-right { display: flex; align-items: center; gap: 12px; }
+        .btn { background: #238636; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+        .btn:hover { background: #2ea043; }
+        .btn-secondary { background: #21262d; border: 1px solid #30363d; }
+        .btn-secondary:hover { background: #30363d; }
+        .btn-outline { background: transparent; border: 1px solid #30363d; color: #c9d1d9; }
+        .btn-outline:hover { background: #21262d; }
+        .btn-outline.active { border-color: #58a6ff; color: #58a6ff; background: rgba(88,166,255,0.1); }
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px 24px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; }
+        .stat-card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 16px; }
+        .stat-card .label { font-size: 12px; color: #8b949e; margin-bottom: 4px; }
+        .stat-card .value { font-size: 20px; font-weight: 600; }
+        .stat-card .sub { font-size: 12px; margin-top: 2px; }
+        .up { color: #f85149; }
+        .down { color: #3fb950; }
+        .neutral { color: #c9d1d9; }
+        .layout { display: grid; grid-template-columns: 1fr 380px; gap: 20px; }
+        .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .panel-header h2 { font-size: 16px; font-weight: 600; }
+        .time-filter { display: flex; gap: 4px; }
+        .time-filter .btn { padding: 4px 12px; font-size: 12px; }
+        #chart-container { width: 100%; height: 420px; }
+        .fund-table { width: 100%; border-collapse: collapse; }
+        .fund-table th { text-align: left; padding: 10px 12px; font-size: 12px; color: #8b949e; border-bottom: 1px solid #30363d; font-weight: 500; }
+        .fund-table td { padding: 12px; font-size: 14px; border-bottom: 1px solid #21262d; }
+        .fund-table tr:hover { background: #1c2333; }
+        .fund-code { color: #58a6ff; font-weight: 500; }
+        .fund-name { color: #e6edf3; }
+        .news-list { max-height: 580px; overflow-y: auto; }
+        .news-list::-webkit-scrollbar { width: 4px; }
+        .news-list::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+        .news-item { padding: 14px 0; border-bottom: 1px solid #21262d; cursor: pointer; transition: background 0.2s; }
+        .news-item:hover { background: #1c2333; margin: 0 -20px; padding: 14px 20px; }
+        .news-item:last-child { border-bottom: none; }
+        .news-title { font-size: 14px; font-weight: 500; line-height: 1.5; margin-bottom: 6px; }
+        .news-meta { font-size: 12px; color: #8b949e; display: flex; gap: 12px; }
+        .news-tag { display: inline-block; background: rgba(88,166,255,0.15); color: #58a6ff; padding: 1px 8px; border-radius: 4px; font-size: 11px; }
+        .loading { text-align: center; padding: 40px; color: #8b949e; }
+        .loading::after { content: ''; display: inline-block; width: 20px; height: 20px; border: 2px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: spin 0.8s linear infinite; margin-left: 10px; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .mini-chart { width: 80px; height: 30px; display: inline-block; vertical-align: middle; }
+        .news-empty { text-align: center; padding: 40px; color: #8b949e; }
+        .news-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .news-tab { padding: 5px 14px; border-radius: 16px; font-size: 12px; cursor: pointer; border: 1px solid #30363d; color: #8b949e; transition: all 0.2s; background: transparent; }
+        .news-tab:hover { color: #e6edf3; border-color: #58a6ff; }
+        .news-tab.active { background: rgba(88,166,255,0.15); border-color: #58a6ff; color: #58a6ff; }
+        .update-time { font-size: 12px; color: #8b949e; }
+        @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📊 <span>基金看板</span> Fund Dashboard</h1>
+        <div class="header-right">
+            <span class="update-time" id="update-time">--</span>
+            <button class="btn" onclick="refreshAll()">🔄 刷新数据</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Stats -->
+        <div class="stats-grid" id="stats-grid">
+            <div class="stat-card">
+                <div class="label">跟踪基金数</div>
+                <div class="value" id="stat-count">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">上涨基金</div>
+                <div class="value up" id="stat-up">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">下跌基金</div>
+                <div class="value down" id="stat-down">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">最佳表现</div>
+                <div class="value" id="stat-best">--</div>
+                <div class="sub neutral" id="stat-best-name"></div>
+            </div>
+            <div class="stat-card">
+                <div class="label">最差表现</div>
+                <div class="value" id="stat-worst">--</div>
+                <div class="sub neutral" id="stat-worst-name"></div>
+            </div>
+        </div>
+
+        <!-- Main Layout -->
+        <div class="layout">
+            <!-- Left: Charts + Table -->
+            <div>
+                <!-- Trend Chart -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <h2>📈 净值走势</h2>
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <div class="time-filter" id="time-filter">
+                                <button class="btn btn-outline active" data-days="7">7天</button>
+                                <button class="btn btn-outline" data-days="30">30天</button>
+                                <button class="btn btn-outline" data-days="90">90天</button>
+                                <button class="btn btn-outline" data-days="180">半年</button>
+                            </div>
+                            <select id="chart-type" style="background:#21262d;color:#e6edf3;border:1px solid #30363d;padding:5px 10px;border-radius:6px;font-size:12px;">
+                                <option value="nav">净值走势</option>
+                                <option value="change">涨跌幅对比</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="chart-container"></div>
+                </div>
+
+                <!-- Fund Table -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <h2>📋 基金列表</h2>
+                    </div>
+                    <table class="fund-table">
+                        <thead>
+                            <tr>
+                                <th>代码</th>
+                                <th>名称</th>
+                                <th>最新净值</th>
+                                <th>日涨跌</th>
+                                <th>涨跌额</th>
+                                <th>7日走势</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fund-table-body">
+                            <tr><td colspan="6" class="loading">加载数据中</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Right: News -->
+            <div>
+                <div class="panel">
+                    <div class="panel-header">
+                        <h2>📰 财经要闻</h2>
+                        <button class="btn btn-secondary" onclick="refreshNews()" style="padding:5px 12px;font-size:12px;">刷新</button>
+                    </div>
+                    <div class="news-tabs" id="news-tabs">
+                        <div class="news-tab active" data-query="财经要闻">要闻</div>
+                        <div class="news-tab" data-query="A股市场">A股</div>
+                        <div class="news-tab" data-query="基金动态">基金</div>
+                        <div class="news-tab" data-query="宏观经济">宏观</div>
+                        <div class="news-tab" data-query="行业板块">行业</div>
+                        <div class="news-tab" data-query="市场政策">政策</div>
+                    </div>
+                    <div class="news-list" id="news-list">
+                        <div class="loading">加载新闻中</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chartInstance = null;
+        let currentDays = 7;
+        let chartType = 'nav';
+        let allFundHistory = {};
+        let realtimeData = [];
+
+        const COLORS = ['#58a6ff','#3fb950','#f85149','#d2a8ff','#f0b232','#79c0ff','#ff7b72','#aff5b4','#ffa657','#db61a2'];
+
+        // Init
+        document.addEventListener('DOMContentLoaded', () => {
+            chartInstance = echarts.init(document.getElementById('chart-container'));
+            setupEventListeners();
+            refreshAll();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('time-filter').addEventListener('click', (e) => {
+                if (e.target.dataset.days) {
+                    document.querySelectorAll('#time-filter .btn-outline').forEach(b => b.classList.remove('active'));
+                    e.target.classList.add('active');
+                    currentDays = parseInt(e.target.dataset.days);
+                    renderChart();
+                }
+            });
+            document.getElementById('chart-type').addEventListener('change', (e) => {
+                chartType = e.target.value;
+                renderChart();
+            });
+            document.getElementById('news-tabs').addEventListener('click', (e) => {
+                if (e.target.classList.contains('news-tab')) {
+                    document.querySelectorAll('.news-tab').forEach(t => t.classList.remove('active'));
+                    e.target.classList.add('active');
+                    fetchNews(e.target.dataset.query);
+                }
+            });
+            window.addEventListener('resize', () => chartInstance.resize());
+        }
+
+        async function refreshAll() {
+            await Promise.all([fetchRealtime(), fetchAllHistory(), fetchNews()]);
+            updateStats();
+            renderTable();
+            renderChart();
+            document.getElementById('update-time').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
+        }
+
+        async function fetchRealtime() {
+            try {
+                const resp = await fetch('/api/funds/realtime');
+                realtimeData = await resp.json();
+            } catch(e) { console.error('Fetch realtime error:', e); }
+        }
+
+        async function fetchAllHistory() {
+            try {
+                const resp = await fetch(`/api/funds/history/all?days=${Math.max(currentDays, 180)}`);
+                const data = await resp.json();
+                allFundHistory = {};
+                data.forEach(d => { allFundHistory[d.code] = d; });
+            } catch(e) { console.error('Fetch history error:', e); }
+        }
+
+        async function fetchNews(query) {
+            const el = document.getElementById('news-list');
+            el.innerHTML = '<div class="loading">加载新闻中</div>';
+            try {
+                const resp = await fetch(`/api/news?query=${encodeURIComponent(query || '财经要闻')}`);
+                const data = await resp.json();
+                renderNews(data);
+            } catch(e) {
+                el.innerHTML = `<div class="news-empty">新闻加载失败</div>`;
+            }
+        }
+
+        function renderNews(data) {
+            const el = document.getElementById('news-list');
+            if (!data || data.length === 0 || (Array.isArray(data) && data.length === 0)) {
+                el.innerHTML = '<div class="news-empty">暂无新闻数据<br><small style="color:#484f58">可能需要配置 EASTMONEY_APIKEY</small></div>';
+                return;
+            }
+
+            // API returns: { title, secuList, trunk } or array of such objects
+            let items = Array.isArray(data) ? data : [data];
+
+            // Expand trunk into individual news if it's a combined response
+            let newsItems = [];
+            items.forEach(item => {
+                if (item.trunk) {
+                    // trunk might be a string or array
+                    if (typeof item.trunk === 'string') {
+                        newsItems.push({
+                            title: item.title || '财经资讯',
+                            secuList: item.secuList || [],
+                            trunk: item.trunk
+                        });
+                    } else if (Array.isArray(item.trunk)) {
+                        item.trunk.forEach(t => {
+                            newsItems.push({
+                                title: t.title || item.title || '财经资讯',
+                                secuList: t.secuList || item.secuList || [],
+                                trunk: t.content || t.trunk || t.summary || ''
+                            });
+                        });
+                    }
+                } else if (item.title) {
+                    newsItems.push(item);
+                }
+            });
+
+            if (newsItems.length === 0) {
+                el.innerHTML = '<div class="news-empty">暂无新闻数据</div>';
+                return;
+            }
+
+            el.innerHTML = newsItems.slice(0, 20).map((n, i) => `
+                <div class="news-item" onclick="showNewsDetail(${i})">
+                    <div class="news-title">${n.title || '资讯'}</div>
+                    <div class="news-meta">
+                        ${n.secuList && n.secuList.length > 0 ? `<span class="news-tag">${n.secuList.map(s => s.name || s).slice(0, 3).join(' · ')}</span>` : ''}
+                    </div>
+                </div>
+            `).join('');
+
+            window._newsItems = newsItems;
+        }
+
+        function showNewsDetail(idx) {
+            const item = window._newsItems?.[idx];
+            if (!item) return;
+            const modal = document.createElement('div');
+            modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.7);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;';
+            modal.innerHTML = `
+                <div style="background:#161b22;border:1px solid #30363d;border-radius:12px;max-width:700px;width:100%;max-height:80vh;overflow-y:auto;padding:24px;">
+                    <h3 style="margin-bottom:12px;font-size:18px;">${item.title}</h3>
+                    ${item.secuList && item.secuList.length > 0 ? `<div style="margin-bottom:12px;">${item.secuList.map(s => `<span class="news-tag" style="margin-right:6px;">${s.name || s}</span>`).join('')}</div>` : ''}
+                    <div style="line-height:1.8;color:#c9d1d9;font-size:14px;white-space:pre-wrap;">${item.trunk || '暂无详细内容'}</div>
+                    <button onclick="this.closest('div[style]').remove()" style="margin-top:16px;background:#238636;color:#fff;border:none;padding:8px 24px;border-radius:6px;cursor:pointer;">关闭</button>
+                </div>
+            `;
+            modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+            document.body.appendChild(modal);
+        }
+
+        function updateStats() {
+            const count = realtimeData.length;
+            const up = realtimeData.filter(d => d.change > 0).length;
+            const down = realtimeData.filter(d => d.change < 0).length;
+            const sorted = [...realtimeData].sort((a, b) => b.change - a.change);
+            const best = sorted[0];
+            const worst = sorted[sorted.length - 1];
+
+            document.getElementById('stat-count').textContent = count;
+            document.getElementById('stat-up').textContent = up;
+            document.getElementById('stat-down').textContent = down;
+
+            if (best) {
+                const bestEl = document.getElementById('stat-best');
+                bestEl.textContent = `+${best.change.toFixed(2)}%`;
+                bestEl.className = 'value up';
+                document.getElementById('stat-best-name').textContent = best.custom_name || best.name;
+            }
+            if (worst) {
+                const worstEl = document.getElementById('stat-worst');
+                worstEl.textContent = `${worst.change.toFixed(2)}%`;
+                worstEl.className = worst.change < 0 ? 'value down' : 'value up';
+                document.getElementById('stat-worst-name').textContent = worst.custom_name || worst.name;
+            }
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('fund-table-body');
+            if (realtimeData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="loading">数据加载中</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = realtimeData.map(d => {
+                const changeClass = d.change > 0 ? 'up' : (d.change < 0 ? 'down' : 'neutral');
+                const changeSign = d.change > 0 ? '+' : '';
+                const diff = d.nav - d.prev_nav;
+                const diffSign = diff > 0 ? '+' : '';
+                return `
+                    <tr>
+                        <td><span class="fund-code">${d.code}</span></td>
+                        <td><span class="fund-name">${d.custom_name || d.name}</span></td>
+                        <td>${d.nav.toFixed(4)}</td>
+                        <td class="${changeClass}">${changeSign}${d.change.toFixed(2)}%</td>
+                        <td class="${changeClass}">${diffSign}${diff.toFixed(4)}</td>
+                        <td><div class="mini-chart" id="mini-${d.code}"></div></td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Mini charts
+            realtimeData.forEach(d => {
+                const hist = allFundHistory[d.code]?.history;
+                if (hist && hist.length > 0) {
+                    renderMiniChart(d.code, hist.slice(-7));
+                }
+            });
+        }
+
+        function renderMiniChart(code, data) {
+            const container = document.getElementById(`mini-${code}`);
+            if (!container) return;
+            const miniChart = echarts.init(container);
+            const isUp = data[data.length - 1]?.nav >= data[0]?.nav;
+            miniChart.setOption({
+                grid: { top: 2, bottom: 2, left: 0, right: 0 },
+                xAxis: { type: 'category', show: false, data: data.map(d => d.date) },
+                yAxis: { type: 'value', show: false },
+                series: [{
+                    type: 'line',
+                    data: data.map(d => d.nav),
+                    smooth: true,
+                    showSymbol: false,
+                    lineStyle: { width: 1.5, color: isUp ? '#f85149' : '#3fb950' },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: isUp ? 'rgba(248,81,73,0.3)' : 'rgba(63,185,80,0.3)' },
+                            { offset: 1, color: 'transparent' }
+                        ])
+                    }
+                }],
+                tooltip: { trigger: 'axis', formatter: (p) => `${p[0].value}` }
+            });
+        }
+
+        function renderChart() {
+            const codes = realtimeData.map(d => d.code);
+            if (codes.length === 0) return;
+
+            const series = [];
+            const legendData = [];
+
+            if (chartType === 'nav') {
+                codes.forEach((code, i) => {
+                    const hist = allFundHistory[code]?.history;
+                    const name = realtimeData[i]?.custom_name || realtimeData[i]?.name || code;
+                    if (hist && hist.length > 0) {
+                        const sliced = hist.slice(-currentDays);
+                        series.push({
+                            name: name,
+                            type: 'line',
+                            data: sliced.map(d => [d.date, d.nav]),
+                            smooth: true,
+                            showSymbol: false,
+                            lineStyle: { width: 2 },
+                            color: COLORS[i % COLORS.length]
+                        });
+                        legendData.push(name);
+                    }
+                });
+            } else {
+                codes.forEach((code, i) => {
+                    const hist = allFundHistory[code]?.history;
+                    const name = realtimeData[i]?.custom_name || realtimeData[i]?.name || code;
+                    if (hist && hist.length > 0) {
+                        const sliced = hist.slice(-currentDays);
+                        if (sliced.length === 0) return;
+                        const baseNav = sliced[0].nav;
+                        const pctData = sliced.map(d => [d.date, ((d.nav - baseNav) / baseNav * 100)]);
+                        series.push({
+                            name: name,
+                            type: 'line',
+                            data: pctData,
+                            smooth: true,
+                            showSymbol: false,
+                            lineStyle: { width: 2 },
+                            color: COLORS[i % COLORS.length]
+                        });
+                        legendData.push(name);
+                    }
+                });
+            }
+
+            const option = {
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    backgroundColor: '#161b22',
+                    borderColor: '#30363d',
+                    textStyle: { color: '#e6edf3' },
+                    axisPointer: { type: 'cross', lineStyle: { color: '#484f58' } }
+                },
+                legend: {
+                    data: legendData,
+                    top: 0,
+                    textStyle: { color: '#8b949e', fontSize: 11 },
+                    type: 'scroll'
+                },
+                grid: { top: 30, right: 20, bottom: 30, left: 60 },
+                xAxis: {
+                    type: 'category',
+                    axisLabel: { color: '#8b949e', fontSize: 11 },
+                    axisLine: { lineStyle: { color: '#30363d' } },
+                    splitLine: { show: false }
+                },
+                yAxis: {
+                    type: 'value',
+                    axisLabel: {
+                        color: '#8b949e',
+                        fontSize: 11,
+                        formatter: chartType === 'change' ? '{value}%' : '{value}'
+                    },
+                    axisLine: { show: false },
+                    splitLine: { lineStyle: { color: '#21262d' } }
+                },
+                series: series,
+                dataZoom: [{
+                    type: 'inside',
+                    start: Math.max(0, 100 - (currentDays * 100 / Math.max(...codes.map(c => allFundHistory[c]?.history?.length || 180), 180))),
+                    end: 100
+                }]
+            };
+
+            chartInstance.setOption(option, true);
+        }
+
+        // Auto-refresh every 5 minutes
+        setInterval(() => refreshAll(), 5 * 60 * 1000);
+    </script>
+</body>
+</html>

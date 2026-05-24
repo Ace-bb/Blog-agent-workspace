@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "skills": {
+    "financial-data": {
+      "version": "1.0.0",
+      "installedAt": 1779528128965
+    },
+    "china-stock-analysis": {
+      "version": "1.0.0",
+      "installedAt": 1779528967413
+    },
+    "a-stock-analysis-pro": {
+      "version": "1.0.0",
+      "installedAt": 1779528982269
+    },
+    "mx-finance-data": {
+      "version": "1.0.11",
+      "installedAt": 1779528994496
+    },
+    "eastmoney-fin-search": {
+      "version": "1.0.5",
+      "installedAt": 1779530349691
+    },
+    "eastmoney-financial-data-1-0-2": {
+      "version": "1.0.0",
+      "installedAt": 1779530349810
+    },
+    "eastmoney-finance-news": {
+      "version": "1.0.0",
+      "installedAt": 1779530350114
+    }
+  }
+}
